@@ -27,8 +27,11 @@ import com.dollhouse.app.MainActivity
 import com.dollhouse.app.data.ChatDraftStore
 import com.dollhouse.app.data.PetPrefs
 import com.dollhouse.app.ui.compose.ComposeHost
-import com.dollhouse.app.ui.compose.DhForm
-import com.dollhouse.app.ui.compose.DhKit
+import com.dollhouse.app.ui.qzx.QzxDialog
+import com.dollhouse.app.ui.qzx.QzxList
+import com.dollhouse.app.ui.qzx.QzxPage
+import com.dollhouse.app.ui.qzx.QzxRowAction
+import com.dollhouse.app.ui.qzx.QzxStateKind
 import com.dollhouse.app.ui.compose.DhTokens
 import com.dollhouse.app.ui.compose.PageStack
 import com.dollhouse.app.ui.design.DhDesign
@@ -47,7 +50,6 @@ object ConversationHistoryPage {
         return ComposeHost.createView(act) { Content(act, personaId) }
     }
     @Composable private fun Content(act: MainActivity, personaId: String) {
-        val c = DhTokens.colors
         var rev by remember { mutableStateOf(0) }
         val entries: List<Triple<String, String, Long>> = remember(rev) {
             val arr = ChatSessions.forDoll(act, personaId)
@@ -59,60 +61,96 @@ object ConversationHistoryPage {
         var renaming by remember { mutableStateOf<String?>(null) }
         var draftName by remember { mutableStateOf("") }
         var deleting by remember { mutableStateOf<String?>(null) }
-        // 【布局统一】原来这里手写「返回箭头 + 20sp 标题」的顶栏 + 自带 16dp 外距，
-        //   与其它二级页（ProviderEdit / Mem / About …）的顶栏不是同一段代码，
-        //   页与页之间会出现标题基线、左右边距的细微不同。
-        //   改走 DhKit.Page：title/onBack 由脚手架统一绘制，水平边距由 PAD_CARD 统一。
-        //   scrollable = false 保持原语义 —— 内部已有 LazyColumn 自己滚。
-        // 【大标题栏·补】列表 state 必须在 Page 之前声明才能当参数传（同 contentScroll 的作用域问题）。
-        val listState = rememberLazyListState()
-        DhKit.Page(
+        // 【副说明要在组合期算】每行的「独立消息历史 / 存有草稿」要读 ChatDraftStore 盘 ——
+        //   QzxList 的 DSL lambda 不是 @Composable，所以在这里一次性算好。
+        val draftFlags: Map<String, Boolean> = remember(rev) {
+            entries.associate { it.first to ChatDraftStore.load(act, personaId, it.first).text.isNotEmpty() }
+        }
+
+        QzxPage(
             title = "历史会话",
+            subtitle = entries.size.toString() + " 段会话",
             onBack = { PageStack.popIfTopStartsWith(act, PREFIX) },
-            scrollable = false,
-            // 【大标题栏·补】会话列表可能很长，滚动时标题收起。
-            adaptiveTitle = true,
-            externalLazyScroll = listState
+            backIconRes = Icons.IC_ARROW_LEFT,
         ) {
-            DhForm.Button(text = "新建会话", primary = false, leadingIcon = Icons.IC_PLUS) {
-                ChatSessions.createForDoll(act, personaId)
-                rev++
-            }
-            LazyColumn(
-                // 显式持有 state：标题栏进度与列表滚动必须是同一份。
-                state = listState,
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(DhDesign.Space.sm.dp)
-            ) {
-                items(entries, key = { it.first }, contentType = { "history" }) { entry ->
-                    /* 【v0.2.8·P2-e 条目动画】本页有三种会改动集合的操作：新建会话、
-                       删除会话、重命名（都走 `rev++` 触发重算）。此前它们会整列瞬间跳一下 ——
-                       尤其是"删除"后下面所有行整体上移一格，视觉上像闪断。
-                       `animateItem()` 由 LazyColumn 托管位移/淡入淡出，零依赖、无需手动状态。
-                       【为什么包 Box 而不是给 Column 直接加】`animateItem()` 是 LazyItemScope
-                       的成员扩展，作用在 item 的**根**上；包一层 Box 让根节点明确、且不影响
-                       内部原有的 padding 语义。 */
-                    Box(Modifier.animateItem()) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = DhDesign.Space.xs.dp)) {
-                            DhKit.ActionRow(entry.second, modifier = Modifier, iconRes = Icons.IC_MESSAGE_SQUARE, onClick = {
-                                ChatSessions.switchTo(act, entry.first)
-                                ChatListScreen.openConv(act, entry.first)
-                            }, desc = if (ChatDraftStore.load(act, personaId, entry.first).text.isEmpty()) "独立消息历史" else "存有草稿")
-                            Row {
-                                DhForm.Button("重命名", primary = false) { renaming = entry.first; draftName = entry.second }
-                                Spacer(Modifier.width(DhDesign.Space.sm.dp))
-                                DhForm.Button("删除", primary = false) { deleting = entry.first }
-                            }
+            QzxList {
+                section("actions", flat = true) {
+                    item("新建会话", iconRes = Icons.IC_PLUS).arrow().onClick {
+                        ChatSessions.createForDoll(act, personaId)
+                        rev++
+                    }
+                }
+                section("history") {
+                    if (entries.isEmpty()) {
+                        state(
+                            title = "还没有会话",
+                            body = "点上面的「新建会话」开始。",
+                            iconRes = Icons.IC_MESSAGE_SQUARE,
+                            kind = QzxStateKind.Empty,
+                        )
+                    } else {
+                        // 【富行】旧实现是 ActionRow + 一行两个按钮（重命名 / 删除），
+                        //   新系统的 rich 行正好表达「标题 + 一排次要动作」。
+                        for (entry in entries) {
+                            rich(
+                                title = entry.second,
+                                desc = if (draftFlags[entry.first] == true) "存有草稿" else "独立消息历史",
+                                iconRes = Icons.IC_MESSAGE_SQUARE,
+                                onClick = {
+                                    ChatSessions.switchTo(act, entry.first)
+                                    ChatListScreen.openConv(act, entry.first)
+                                },
+                                actions = listOf(
+                                    QzxRowAction("重命名") {
+                                        renaming = entry.first
+                                        draftName = entry.second
+                                    },
+                                    QzxRowAction("删除", destructive = true) {
+                                        deleting = entry.first
+                                    },
+                                ),
+                            )
                         }
                     }
                 }
             }
         }
-        if (renaming != null) DhForm.Alert("重命名会话", { renaming = null }, "保存", {
-            ChatSessions.rename(act, renaming!!, draftName); renaming = null; rev++
-        }, "取消") { DhForm.Input(draftName, { draftName = it }, hint = "会话名称", keyboard = androidx.compose.ui.text.input.KeyboardType.Text) }
-        if (deleting != null) DhForm.Alert("删除这段会话？", { deleting = null }, "删除", {
-            ChatSessions.delete(act, deleting!!); ChatDraftStore.clear(act, personaId, deleting!!); deleting = null; rev++
-        }, "取消") { Text("只删除此会话的消息，不删除好友、人格、记忆或其他会话。", color = c.sub, fontSize = DhTokens.type.sub.fontSize, lineHeight = DhTokens.type.sub.lineHeight) }
+
+        // 重命名
+        QzxDialog(
+            visible = renaming != null,
+            title = "重命名会话",
+            confirmText = "保存",
+            dismissText = "取消",
+            onConfirm = {
+                ChatSessions.rename(act, renaming!!, draftName)
+                renaming = null
+                rev++
+            },
+            onDismiss = { renaming = null },
+        ) {
+            QzxList {
+                section("rename") {
+                    input("会话名称", draftName).hint("会话名称").onValueChange { draftName = it }
+                }
+            }
+        }
+
+        // 删除
+        QzxDialog(
+            visible = deleting != null,
+            title = "删除这段会话？",
+            message = "只删除此会话的消息，不删除好友、人格、记忆或其他会话。",
+            confirmText = "删除",
+            dismissText = "取消",
+            confirmDestructive = true,
+            onConfirm = {
+                ChatSessions.delete(act, deleting!!)
+                ChatDraftStore.clear(act, personaId, deleting!!)
+                deleting = null
+                rev++
+            },
+            onDismiss = { deleting = null },
+        )
     }
 }
