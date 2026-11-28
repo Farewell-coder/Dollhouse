@@ -557,6 +557,7 @@ fun QzxTabBar(
                     text = item.label,
                     color = tint,
                     fontSize = QzxTokens.Type.FOOTER_SP.sp,
+                    lineHeight = (QzxTokens.Type.FOOTER_SP + QzxTokens.Type.LINE_GAP_SP).sp,
                 )
             }
         }

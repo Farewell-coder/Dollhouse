@@ -1147,7 +1147,8 @@ private fun QzxRowView(row: QzxRow, spotTitle: (String) -> String?) {
                         singleLine = row.multilineMinHeight == null,
                         textStyle = TextStyle(
                             color = c.title,
-                            fontSize = QzxTokens.Type.ROW_VALUE_SP.sp
+                            fontSize = QzxTokens.Type.ROW_VALUE_SP.sp,
+                            lineHeight = (QzxTokens.Type.ROW_VALUE_SP + QzxTokens.Type.LINE_GAP_SP).sp
                         ),
                         cursorBrush = SolidColor(c.accent)
                     )
@@ -1323,7 +1324,8 @@ private fun QzxRowView(row: QzxRow, spotTitle: (String) -> String?) {
                         Text(
                             text = row.hint,
                             color = c.sub.copy(alpha = 0.65f),
-                            fontSize = QzxTokens.Type.ROW_VALUE_SP.sp
+                            fontSize = QzxTokens.Type.ROW_VALUE_SP.sp,
+                            lineHeight = (QzxTokens.Type.ROW_VALUE_SP + QzxTokens.Type.LINE_GAP_SP).sp
                         )
                     }
                     BasicTextField(
@@ -1337,7 +1339,8 @@ private fun QzxRowView(row: QzxRow, spotTitle: (String) -> String?) {
                         singleLine = true,
                         textStyle = TextStyle(
                             color = c.title,
-                            fontSize = QzxTokens.Type.ROW_VALUE_SP.sp
+                            fontSize = QzxTokens.Type.ROW_VALUE_SP.sp,
+                            lineHeight = (QzxTokens.Type.ROW_VALUE_SP + QzxTokens.Type.LINE_GAP_SP).sp
                         ),
                         cursorBrush = SolidColor(c.accent)
                     )
@@ -1395,7 +1398,8 @@ private fun QzxRowView(row: QzxRow, spotTitle: (String) -> String?) {
                                     .clickable(onClick = a.onClick)
                                     .padding(horizontal = QzxTokens.Space.sm, vertical = QzxTokens.Space.md),
                                 color = if (a.destructive) c.danger else c.accent,
-                                fontSize = QzxTokens.Type.ROW_VALUE_SP.sp
+                                fontSize = QzxTokens.Type.ROW_VALUE_SP.sp,
+                                lineHeight = (QzxTokens.Type.ROW_VALUE_SP + QzxTokens.Type.LINE_GAP_SP).sp
                             )
                         }
                     }
@@ -1431,6 +1435,7 @@ private fun QzxRowView(row: QzxRow, spotTitle: (String) -> String?) {
                     text = row.title,
                     color = if (row.kind == QzxStateKind.Error) c.danger else c.title,
                     fontSize = QzxTokens.Type.ROW_TITLE_SP.sp,
+                    lineHeight = (QzxTokens.Type.ROW_TITLE_SP + QzxTokens.Type.LINE_GAP_SP).sp,
                     textAlign = TextAlign.Center
                 )
                 if (!row.body.isNullOrEmpty()) {
@@ -1439,6 +1444,7 @@ private fun QzxRowView(row: QzxRow, spotTitle: (String) -> String?) {
                         text = row.body,
                         color = c.sub,
                         fontSize = QzxTokens.Type.FOOTER_SP.sp,
+                        lineHeight = (QzxTokens.Type.FOOTER_SP + QzxTokens.Type.LINE_GAP_SP).sp,
                         textAlign = TextAlign.Center
                     )
                 }
