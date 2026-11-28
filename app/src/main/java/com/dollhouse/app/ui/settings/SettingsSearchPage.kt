@@ -303,7 +303,7 @@ fun SettingsSearchPage(act: MainActivity, onClose: () -> Unit) {
                             item(
                                 sp.title,
                                 value = trailing.ifEmpty { null },
-                                iconRes = Icons.IC_SEARCH,
+                                iconRes = Icons.IC_ZOOM_IN,
                             )
                                 .desc(sp.path)
                                 .enabled(usable)
