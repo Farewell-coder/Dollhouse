@@ -81,11 +81,18 @@ enum class QzxButtonStyle {
 @Composable
 fun QzxButton(
     text: String,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
     style: QzxButtonStyle = QzxButtonStyle.Primary,
     loading: Boolean = false,
     enabled: Boolean = true,
+    /**
+     * 【为什么 onClick 排在最后】Kotlin 的 trailing lambda 绑定到**最后一个函数类型参数**。
+     *   它排第二时，`QzxButton("保存", loading = true) { … }` 里的 lambda 会绑到
+     *   `enabled`（Boolean）上 —— 报「No value passed for parameter 'onClick'」+
+     *   「actual type is Function0<Unit>, but Boolean was expected」，看不出真正原因。
+     *   这和 QzxDialog 的 dismissAction、QzxPreviewAction 的 onClick 是同一个陷阱。
+     */
+    onClick: () -> Unit,
 ) {
     val c = QzxColors
     val interaction = remember { MutableInteractionSource() }

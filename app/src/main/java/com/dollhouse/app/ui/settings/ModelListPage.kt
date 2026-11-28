@@ -184,13 +184,12 @@ object ModelListPage {
                     } else {
                         for (name in shown) {
                             val has = added.contains(name)
+                            // 【两个徽标合成副说明】旧版是「文本 > 文本」+「流式」两枚 Badge，
+                            //   新系统一行内不能混排多个 badge —— 合成一句副说明，信息不丢。
                             item(
                                 name,
-                                // 【两个徽标合成副说明】旧版是「文本 > 文本」+「流式」两枚 Badge，
-                                //   新系统一行内不能混排多个 badge —— 合成一句副说明，信息不丢。
-                                desc = "文本 > 文本 · 流式",
                                 iconRes = if (has) Icons.IC_CHECK else Icons.IC_PLUS,
-                            ).onClick {
+                            ).desc("文本 > 文本 · 流式").onClick {
                                 if (has) return@onClick
                                 ModelStore.saveModel(act, newModel(pv.id, name))
                                 added = ModelStore.namesOf(act, pv.id)
