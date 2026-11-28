@@ -34,8 +34,12 @@ import com.dollhouse.app.ai.Provider
 import com.dollhouse.app.data.ModelStore
 import com.dollhouse.app.data.ProviderStore
 import com.dollhouse.app.ui.compose.ComposeHost
-import com.dollhouse.app.ui.compose.DhForm
-import com.dollhouse.app.ui.compose.DhKit
+import com.dollhouse.app.ui.qzx.QzxDialog
+import com.dollhouse.app.ui.qzx.QzxIconButton
+import com.dollhouse.app.ui.qzx.QzxList
+import com.dollhouse.app.ui.qzx.QzxPage
+import com.dollhouse.app.ui.qzx.QzxRowAction
+import com.dollhouse.app.ui.qzx.QzxStateKind
 import com.dollhouse.app.ui.compose.DhTokens
 import com.dollhouse.app.ui.design.DhDesign
 import com.dollhouse.app.ui.compose.pressable
@@ -86,11 +90,17 @@ object ProviderListPage {
             val q = query.trim().lowercase()
             all.filter { q.isEmpty() || it.name.lowercase().contains(q) }
         }
+        // 【模型数要在组合期算】QzxList 的 DSL lambda 不是 @Composable，
+        //   原来在 ProviderRow 内部读盘，现在提到这里一次性算好。
+        val modelCounts: Map<String, Int> = remember(all) {
+            all.associate { it.id to ModelStore.modelsOf(act, it.id).size }
+        }
 
-        DhKit.Page(
+        QzxPage(
             title = "供应商",
-            sub = "共 " + all.size + " 个供应商",
+            subtitle = "共 " + all.size + " 个供应商",
             onBack = { ProviderNav.handleBack(act) },
+            backIconRes = Icons.IC_ARROW_LEFT,
             actions = {
                 // 【v0.2.8·顶栏「导出配置」已删】它只导供应商与模型（旧 `ExportSheet`），
                 //   语义上不是「备份」，却与设置页的全量备份、人偶页的导出角色卡
@@ -98,82 +108,85 @@ object ProviderListPage {
                 //   它能导出的内容已被全量存档逐字段覆盖，故收敛到设置页那一条通道。
                 //   【为什么保留「导入配置文件」】它是**外部来源**（Aivora / AEX / AKCP）
                 //   的入口，全量存档无法替代；删掉等于断了跨软件互通这条路。
-                //
-                // 【AKCP / AEX 导入】读 Aivora 导出的配置文件，直接建供应商与模型。
-                //   【为什么只留一个按钮】AEX（.akcp）与 AKCP（.aivora）本来是两套协议，
-                //   但对用户来说就是「导入 Aivora 的配置文件」一件事。入口统一到
-                //   [AexImportSheet.show]，由它按**文件内容 Magic** 分流到对应链路 ——
-                //   选错后缀也能走对，比摆两个长得一样的按钮更好懂。
-                Box(
-                    modifier = Modifier
-                        // 【E13】pressable 在前：它内置 sizeIn(min=48dp)，
-                        //   外层 size(40) 会把约束上限夹回 40，48dp 命中区就失效。
-                        .pressable { com.dollhouse.app.ui.widget.AexImportSheet.show(act) }
-                        .size(40.dp)
-                        .semantics { contentDescription = "导入配置文件" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    DhKit.Icon(iconRes = Icons.IC_DOWNLOAD, sizeDp = UiKit.FS_ICON, color = c.sub)
-                }
-                Box(
-                    modifier = Modifier
-                        .pressable { ProviderNav.openNewProvider(act) }
-                        .size(40.dp)
-                        .semantics { contentDescription = "新建供应商" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    DhKit.Icon(iconRes = Icons.IC_PLUS, sizeDp = UiKit.FS_ICON, color = c.acc)
-                }
+                QzxIconButton(
+                    iconRes = Icons.IC_DOWNLOAD,
+                    a11yName = "导入配置文件",
+                ) { com.dollhouse.app.ui.widget.AexImportSheet.show(act) }
+                QzxIconButton(
+                    iconRes = Icons.IC_PLUS,
+                    a11yName = "新建供应商",
+                    tint = c.accent,
+                ) { ProviderNav.openNewProvider(act) }
             }
         ) {
-            DhForm.Input(
-                value = query,
-                onValueChange = { query = it },
-                hint = "搜索供应商名称"
-            )
-            if (shown.isEmpty()) {
-                // 【S-收编·改用规范骨架】原先是一张 Card 里放「主文案 + PrimaryChip」，
-                //   与全 App 其他空态不是一个样。现转发到 `ui/kit.DhState`。
-                //   **文案一字未改**（两种情形各自的原句都原样保留）。
-                //   【动作口径】「没有匹配」是搜索无果 —— 不该给「添加供应商」按钮
-                //   （用户只是在找词，不是想新建）；只有「一个都没配」才给这一个动作。
-                //   改造前也已经是这个口径（动作只在 all.isEmpty() 分支里），此处无功能变化。
-                com.dollhouse.app.ui.kit.DhState(
-                    title = if (all.isEmpty()) "还没有配置任何供应商。" else "没有匹配的供应商。",
-                    iconRes = Icons.IC_LAYERS,
-                    actionText = if (all.isEmpty()) "添加供应商" else null,
-                    onAction = if (all.isEmpty()) {
-                        { ProviderNav.openNewProvider(act) }
+            QzxList {
+                section("search") {
+                    search(
+                        hint = "搜索供应商名称",
+                        query = query,
+                        iconRes = Icons.IC_ZOOM_IN,
+                        clearIconRes = Icons.IC_CLOSE,
+                    ).onQueryChange { query = it }
+                }
+                section("list") {
+                    if (shown.isEmpty()) {
+                        if (all.isEmpty()) {
+                            // 【动作口径】「一个都没配」才给「添加供应商」；
+                            //   「没有匹配」只是搜索无果，不该给新建入口。
+                            state(
+                                title = "还没有配置任何供应商。",
+                                iconRes = Icons.IC_LAYERS,
+                                kind = QzxStateKind.Empty,
+                            )
+                            item("添加供应商", iconRes = Icons.IC_PLUS).arrow().onClick {
+                                ProviderNav.openNewProvider(act)
+                            }
+                        } else {
+                            state(
+                                title = "没有匹配的供应商。",
+                                iconRes = Icons.IC_LAYERS,
+                                kind = QzxStateKind.Empty,
+                            )
+                        }
                     } else {
-                        null
+                        for (p in shown) {
+                            val count = modelCounts[p.id] ?: 0
+                            // 【富行】旧 ProviderRow 是「首字母圆头像 + 名称 + 模型数 + 更多按钮」。
+                            //   rich 行给「标题 + 副说明 + 一排动作」—— 首字母圆头像换成通用图标，
+                            //   这是唯一可感知的形态差异（首字母不是信息，只是占位）。
+                            rich(
+                                title = p.name,
+                                desc = count.toString() + " 个模型" + if (p.enabled) "" else " · 已停用",
+                                iconRes = Icons.IC_SERVER,
+                                onClick = { ProviderNav.openDetail(act, p.id) },
+                                actions = listOf(
+                                    QzxRowAction("更多") { menuFor = p },
+                                ),
+                            )
+                        }
                     }
-                )
-            } else {
-                shown.forEach { p ->
-                    ProviderRow(
-                        p = p,
-                        count = ModelStore.modelsOf(act, p.id).size,
-                        onOpen = { ProviderNav.openDetail(act, p.id) },
-                        onMore = { menuFor = p }
-                    )
                 }
             }
         }
 
         // —— 行内「更多」菜单 ——
         menuFor?.let { p ->
-            DhForm.Alert(
+            QzxDialog(
+                visible = true,
                 title = p.name,
-                onDismiss = { menuFor = null }
+                dismissText = "取消",
+                onDismiss = { menuFor = null },
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    MenuItem(text = "重命名", iconRes = Icons.IC_SIGNATURE) {
-                        menuFor = null
-                        renameFor = p
-                    }
-                    MenuItem(text = "删除", iconRes = Icons.IC_TRASH) {
-                        menuFor = null
-                        deleteFor = p
+                QzxList {
+                    section("menu", flat = true) {
+                        item("重命名", iconRes = Icons.IC_SIGNATURE).arrow().onClick {
+                            menuFor = null
+                            renameFor = p
+                        }
+                        item("删除", iconRes = Icons.IC_TRASH).danger().arrow().onClick {
+                            menuFor = null
+                            deleteFor = p
+                        }
                     }
                 }
             }
@@ -182,12 +195,13 @@ object ProviderListPage {
         // —— 重命名 ——
         renameFor?.let { p ->
             var name by remember(p.id) { mutableStateOf(p.name) }
-            DhForm.Alert(
+            QzxDialog(
+                visible = true,
                 title = "重命名供应商",
+                confirmText = "保存",
+                dismissText = "取消",
                 onDismiss = { renameFor = null },
-                posText = "保存",
-                negText = "取消",
-                onPos = {
+                onConfirm = {
                     val n = name.trim()
                     when {
                         n.isEmpty() -> warnText = "名称不能为空"
@@ -202,154 +216,44 @@ object ProviderListPage {
                     }
                 }
             ) {
-                DhForm.Input(value = name, onValueChange = { name = it }, hint = "供应商名称")
+                QzxList {
+                    section("rename") {
+                        input("供应商名称", name).hint("供应商名称").onValueChange { name = it }
+                    }
+                }
             }
         }
 
         // —— 校验失败提示 ——
         warnText?.let { msg ->
-            DhForm.Alert(
+            QzxDialog(
+                visible = true,
                 title = "无法重命名",
+                message = msg,
+                confirmText = "知道了",
+                onConfirm = { warnText = null },
                 onDismiss = { warnText = null },
-                posText = "知道了",
-                onPos = { warnText = null }
-            ) {
-                Text(
-                    text = msg,
-                    color = c.sub,
-                    fontSize = UiKit.FS_SUB.sp,
-                    fontFamily = DhTokens.fontsBody,
-                    lineHeight = (UiKit.FS_SUB + 5f).sp
-                )
-            }
+            )
         }
 
         // —— 删除二次确认 ——
         deleteFor?.let { p ->
             val count = remember(p.id) { ModelStore.modelsOf(act, p.id).size }
-            DhForm.Alert(
+            QzxDialog(
+                visible = true,
                 title = "删除供应商",
+                message = "「" + p.name + "」将被删除，它名下的 " + count + " 个模型会一并删除，删除后无法恢复。",
+                confirmText = "删除",
+                dismissText = "取消",
+                confirmDestructive = true,
                 onDismiss = { deleteFor = null },
-                posText = "删除",
-                negText = "取消",
-                onPos = {
+                onConfirm = {
                     ProviderStore.deleteProvider(act, p.id)
                     deleteFor = null
                     revision++
                 }
-            ) {
-                Text(
-                    text = "「" + p.name + "」将被删除，它名下的 " + count + " 个模型会一并删除，删除后无法恢复。",
-                    color = c.sub,
-                    fontSize = UiKit.FS_SUB.sp,
-                    fontFamily = DhTokens.fontsBody,
-                    lineHeight = (UiKit.FS_SUB + 5f).sp
-                )
-            }
-        }
-    }
-
-    /**
-     * 弹窗里的纯文字行（可带左侧语义图标）。← `ApiPageKit.menuItem`。
-     *
-     * 【r17·图标】[iconRes] 非 0 时在文字左侧挂一枚 Lucide 图标（如「删除」→ 垃圾桶）。
-     *   默认 0 = 纯文字，与改造前逐像素一致。
-     */
-    @Composable
-    private fun MenuItem(text: String, iconRes: Int = 0, onClick: () -> Unit) {
-        val c = DhTokens.colors
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressable(onClick)
-                .padding(horizontal = DhDesign.Space.sm.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (iconRes != 0) {
-                DhKit.Icon(iconRes = iconRes, sizeDp = Design.SZ_MD, color = c.title)
-                Spacer(Modifier.width(DhDesign.Space.md.dp))
-            }
-            // E16-ALLOW: 弹窗菜单项文字 `text`（"重命名"/"删除"）：
-            //   `MenuItem` 只有这 2 个调用点，固定 2~3 字
-            Text(
-                text = text,
-                color = c.title,
-                fontSize = UiKit.FS_BTN.sp,
-                fontFamily = DhTokens.fonts
             )
         }
     }
 
-    /** 一行：首字头像 + 名称 + 状态/模型数徽标 + 更多菜单。← `ProviderListPage.providerRow`。 */
-    @Composable
-    private fun ProviderRow(p: Provider, count: Int, onOpen: () -> Unit, onMore: () -> Unit) {
-        val c = DhTokens.colors
-        DhKit.Card {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // 禁用态整体降对比度（不隐藏）。
-                    .alpha(if (p.enabled) 1f else 0.55f)
-                    .pressable(onOpen),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(DhDesign.Radius.pill.dp))
-                        .background(c.field),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (p.name.isEmpty()) "?" else p.name.substring(0, 1),
-                        color = c.acc,
-                        fontSize = UiKit.FS_BTN.sp,
-                        fontFamily = DhTokens.fontsBold,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = p.name,
-                        color = c.title,
-                        fontSize = UiKit.FS_BTN.sp,
-                        fontFamily = DhTokens.fontsBold,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        modifier = Modifier.padding(top = DhDesign.Space.xs.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Start
-                    ) {
-                        DhForm.Badge(
-                            text = if (p.enabled) "启用" else "禁用",
-                            fg = if (p.enabled) c.ok else c.err,
-                            bg = if (p.enabled) DhForm.semanticBg(c.ok) else DhForm.semanticBg(c.err)
-                        )
-                        Spacer(Modifier.width(DhDesign.Space.sm.dp))
-                        DhForm.Badge(
-                            text = count.toString() + " 个模型",
-                            fg = c.chatChipFg,
-                            bg = c.chatChipBg
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .pressable(onMore)
-                        .size(36.dp)
-                        // 名字里点明「供应商」：同一屏可能有别的「更多」，
-                        // 只写「更多」在朗读里无法判断作用域。
-                        .semantics { contentDescription = "更多供应商操作" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    DhKit.Icon(iconRes = Icons.IC_MORE, sizeDp = UiKit.FS_ICON, color = c.sub)
-                }
-            }
-        }
-    }
 }
