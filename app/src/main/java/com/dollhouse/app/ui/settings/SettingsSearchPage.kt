@@ -249,9 +249,9 @@ fun SettingsSearchPage(act: MainActivity, onClose: () -> Unit) {
     val listState = rememberLazyListState()
     // 【结果要在组合期算】QzxList 的 DSL lambda 不是 @Composable，
     //   spot.available() / spot.value() 都是即时读盘，必须先算好。
-    val results2 = remember(query) { SettingsSearchState.search(query) }
-    val rows = remember(results2) {
-        results2.map { sp ->
+    // 【复用上面已有的 results】它已经是 `remember(query) { SettingsSpots.search(query) }`。
+    val rows = remember(results) {
+        results.map { sp ->
             val usable = sp.available()
             val value = if (usable) sp.value() else null
             Triple(
