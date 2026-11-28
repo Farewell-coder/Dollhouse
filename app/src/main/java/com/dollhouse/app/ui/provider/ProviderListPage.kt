@@ -74,7 +74,7 @@ object ProviderListPage {
     /** 页面正文（Compose）。 */
     @Composable
     private fun ListContent(act: Activity) {
-        val c = DhTokens.colors
+        val c = QzxColors
         // 每次落盘后 revision 自增，触发重读 ProviderStore（与 View 版「重建本页」等价）。
         var revision by remember { mutableStateOf(0) }
         var query by remember { mutableStateOf("") }
@@ -115,7 +115,7 @@ object ProviderListPage {
                 QzxIconButton(
                     iconRes = Icons.IC_PLUS,
                     a11yName = "新建供应商",
-                    tint = c.accent,
+                    tint = QzxColors.accent,
                 ) { ProviderNav.openNewProvider(act) }
             }
         ) {

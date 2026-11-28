@@ -478,9 +478,11 @@ private fun QzxCompactBar(
 fun QzxIconButton(
     iconRes: Int,
     a11yName: String,
-    onClick: () -> Unit,
     tint: Color = QzxColors.sub,
     sizeDp: Float = 20f,
+    // 【onClick 必须在最后】同 QzxButton / QzxPreviewAction / QzxDialog(content)——
+    //   trailing lambda 只认最后一个函数类型参数。
+    onClick: () -> Unit,
 ) {
     QzxIconAction(iconRes, sizeDp, tint, a11yName, onClick)
 }
