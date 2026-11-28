@@ -48,7 +48,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.dollhouse.app.MainActivity
-import com.dollhouse.app.ui.compose.DhKit
+import com.dollhouse.app.ui.qzx.QzxList
+import com.dollhouse.app.ui.qzx.QzxPage
+import com.dollhouse.app.ui.qzx.QzxStateKind
 import com.dollhouse.app.ui.compose.DhTokens
 import com.dollhouse.app.ui.compose.PageStack
 import com.dollhouse.app.ui.compose.PageRegistry
@@ -245,208 +247,73 @@ fun SettingsSearchPage(act: MainActivity, onClose: () -> Unit) {
 
     // 【大标题栏·补】state 从内容 lambda 上移到 Page 之前（原来是 :331，作用域不够）。
     val listState = rememberLazyListState()
-    DhKit.Page(
+    // 【结果要在组合期算】QzxList 的 DSL lambda 不是 @Composable，
+    //   spot.available() / spot.value() 都是即时读盘，必须先算好。
+    val results2 = remember(query) { SettingsSearchState.search(query) }
+    val rows = remember(results2) {
+        results2.map { sp ->
+            val usable = sp.available()
+            val value = if (usable) sp.value() else null
+            Triple(
+                sp,
+                if (!usable) sp.unavailableHint.ifEmpty { "当前不可用" }
+                else value ?: "",
+                usable,
+            )
+        }
+    }
+
+    QzxPage(
         title = "搜索设置",
-        sub = "输入名称、旧叫法或英文词",
+        subtitle = "输入名称、旧叫法或英文词",
         onBack = onClose,
-        scrollable = false,
-        // 【大标题栏·补】搜索结果列表滚动时标题收起；
-        //   未搜索时结果为空、index 恒为 0 → 标题保持展开（无害）。
-        adaptiveTitle = true,
-        externalLazyScroll = listState
+        backIconRes = Icons.IC_ARROW_LEFT,
     ) {
-        // 【点空白收键盘】挂在内容根上：输入框 / 结果行会先消费自己的点击，
-        //   只有落在空白处的点击才走到这里。与回车收键盘（keyboardActions.onSearch）
-        //   是同一语义的另一条触发路径。
-        // 【为什么是 Column 不是 Box】下方 LazyColumn 用 Modifier.weight(1f) 占满剩余高度，
-        //   而 weight 只在 ColumnScope / RowScope 里存在 —— Box 是层叠布局，没有 weight。
-        Column(modifier = Modifier
-            .fillMaxSize()
-            .clearFocusOnBlankTap()
-        ) {
-        // ---------- 输入框 ----------
-        Row(            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = DhDesign.Space.xs.dp)
-                .clip(RoundedCornerShape(DhDesign.Radius.pill.dp))
-                .background(if (focused) c.card else c.soft)
-                .border(
-                    width = DhDesign.Size.hairline,
-                    color = if (focused) c.acc else Color.Transparent,
-                    shape = RoundedCornerShape(DhDesign.Radius.pill.dp)
-                )
-                .padding(horizontal = DhDesign.Space.md.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DhKit.Icon(
-                iconRes = Icons.IC_ZOOM_IN,
-                sizeDp = DhDesign.Size.rowIcon.value,
-                color = c.sub
-            )
-            Spacer(Modifier.width(DhDesign.Space.iconGap.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    // 占位符用单独的 Text：BasicTextField 的 placeholder 参数在
-                    //   1.10 里仍需自己画，直接用一层叠字更直观。
-                    Text(
-                        text = "搜索设置项",
-                        color = c.sub,
-                        fontSize = t.body.fontSize,
-                        lineHeight = t.body.lineHeight,
-                        fontFamily = DhTokens.fontsBody
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { SettingsSearchState.query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focus),
-                    singleLine = true,
-                    interactionSource = interaction,
-                    textStyle = TextStyle(
-                        color = c.title,
-                        fontSize = t.body.fontSize,
-                        lineHeight = t.body.lineHeight,
-                        fontFamily = DhTokens.fontsBody
-                    ),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(c.acc),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    // 【回车 = 收起键盘】结果本来就是实时刷新的，回车不需要"提交"，
-                    //   只把键盘让开，让用户直接看到结果列表。
-                    keyboardActions = KeyboardActions(onSearch = {
-                        runCatching { act.currentFocus?.clearFocus() }
-                    })
-                )
+        QzxList {
+            section("search") {
+                search(
+                    hint = "搜索设置项",
+                    query = query,
+                    iconRes = Icons.IC_ZOOM_IN,
+                    clearIconRes = Icons.IC_CLOSE,
+                ).onQueryChange { SettingsSearchState.query = it }
             }
-            if (query.isNotEmpty()) {
-                DhKit.IconButton(
-                    iconRes = Icons.IC_CLOSE,
-                    sizeDp = DhDesign.Size.rowIcon.value,
-                    color = c.sub,
-                    a11yName = "清空搜索"
-                ) { SettingsSearchState.query = "" }
-            }
-        }
-
-        Spacer(Modifier.height(DhDesign.Space.md.dp))
-
-        // 【滚动】查询一改就把结果列表拉回顶部。
-        //   没有这一步时，用户输入第二个词后列表停在上一轮的滚动位置，
-        //   最相关的那条可能正好在屏幕外 —— 等于"搜到了但看不见"。
-        LaunchedEffect(query) {
-            runCatching { listState.scrollToItem(0) }
-        }
-
-        // ---------- 三态：未输入 / 无结果 / 有结果 ----------
-        when {
-            query.isBlank() -> Hint(
-                "输入关键词开始搜索",
-                "可以搜中文（「莫奈」）、旧名字（「自动总结」）或英文（「monet」「overlay」）。"
-            )
-
-            results.isEmpty() -> Hint(
-                "没有找到「$query」",
-                "换个说法试试：比如「背景」而不是「壁纸」，「保活」而不是「常驻」。"
-            )
-
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = DhDesign.Space.xl.dp),
-                verticalArrangement = Arrangement.spacedBy(DhDesign.Space.xs.dp)
-            ) {
-                items(results, key = { it.rowId }) { spot ->
-                    ResultRow(act, spot)
+            section("results") {
+                when {
+                    query.isBlank() -> {
+                        state(
+                            title = "输入关键词开始搜索",
+                            body = "可以搜中文（「莫奈」）、旧名字（「自动总结」）或英文（「monet」「overlay」）。",
+                            iconRes = Icons.IC_ZOOM_IN,
+                            kind = QzxStateKind.Empty,
+                        )
+                    }
+                    rows.isEmpty() -> {
+                        state(
+                            title = "没有找到「" + query + "」",
+                            body = "换个说法试试：比如「背景」而不是「壁纸」，「保活」而不是「常驻」。",
+                            iconRes = Icons.IC_ZOOM_IN,
+                            kind = QzxStateKind.Empty,
+                        )
+                    }
+                    else -> {
+                        // 【面包屑放进副说明】旧 ResultRow 是「标题 + 面包屑 + 右侧当前值」，
+                        //   新系统 item 的 desc 正好放面包屑、value 放当前值。
+                        for ((sp, trailing, usable) in rows) {
+                            item(
+                                sp.title,
+                                value = trailing.ifEmpty { null },
+                                iconRes = Icons.IC_SEARCH,
+                            )
+                                .desc(sp.path)
+                                .enabled(usable)
+                                .arrow()
+                                .onClick { openSpot(act, sp) }
+                        }
+                    }
                 }
             }
         }
-        }
     }
 }
 
-/** 一条搜索结果：标题 + 面包屑 + 右侧「当前值 / 不可用原因」。 */
-@Composable
-private fun ResultRow(act: MainActivity, spot: SettingsSpot) {
-    val c = DhTokens.colors
-    val t = DhTokens.type
-    val usable = spot.available()
-    val value = if (usable) spot.value() else null
-    val trailing = when {
-        !usable -> spot.unavailableHint.ifEmpty { "当前不可用" }
-        !value.isNullOrEmpty() -> value
-        else -> null
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(DhDesign.Radius.md.dp))
-            // 【不可用项不可点】它点了也没有意义（进页也只能看到同一个"不可用"提示），
-            //   但**仍然列出**：用户能确认"这个功能存在，只是条件没满足"，
-            //   而不是搜不到 → 以为没有这个功能（dsh-Go 的"不让人扑空"原则）。
-            .then(if (usable) Modifier.pressable { openSpot(act, spot) } else Modifier)
-            .padding(horizontal = DhDesign.Space.sm.dp, vertical = DhDesign.Space.sm.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = spot.title,
-                modifier = Modifier.weight(1f),
-                color = if (usable) c.title else c.sub,
-                fontSize = t.body.fontSize,
-                lineHeight = t.body.lineHeight,
-                fontFamily = DhTokens.fontsBold,
-                maxLines = 1
-            )
-            if (trailing != null) {
-                Spacer(Modifier.width(DhDesign.Space.sm.dp))
-                Text(
-                    text = trailing,
-                    color = if (usable) c.sub else c.err,
-                    fontSize = t.caption.fontSize,
-                    lineHeight = t.caption.lineHeight,
-                    fontFamily = DhTokens.fonts,
-                    maxLines = 1
-                )
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = spot.path,
-            color = c.sub,
-            fontSize = t.caption.fontSize,
-            lineHeight = t.caption.lineHeight,
-            fontFamily = DhTokens.fonts,
-            maxLines = 1
-        )
-    }
-}
-
-/** 空态 / 无结果态：一行标题 + 一行说明。 */
-@Composable
-private fun Hint(title: String, detail: String) {
-    val c = DhTokens.colors
-    val t = DhTokens.type
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = DhDesign.Space.xxl.dp, start = DhDesign.Space.sm.dp, end = DhDesign.Space.sm.dp)
-    ) {
-        Text(
-            text = title,
-            color = c.sub,
-            fontSize = t.body.fontSize,
-            lineHeight = t.body.lineHeight,
-            fontFamily = DhTokens.fontsBold
-        )
-        Spacer(Modifier.height(DhDesign.Space.xs.dp))
-        Text(
-            text = detail,
-            color = c.sub,
-            fontSize = t.sub.fontSize,
-            lineHeight = t.sub.lineHeight,
-            fontFamily = DhTokens.fontsBody
-        )
-    }
-}
