@@ -32,8 +32,13 @@ import androidx.compose.ui.unit.dp
 import com.dollhouse.app.MainActivity
 import com.dollhouse.app.data.DollProfile
 import com.dollhouse.app.ui.compose.ComposeHost
-import com.dollhouse.app.ui.compose.DhForm
-import com.dollhouse.app.ui.compose.DhKit
+import com.dollhouse.app.ui.qzx.QzxButtonSpec
+import com.dollhouse.app.ui.qzx.QzxButtonStyle
+import com.dollhouse.app.ui.qzx.QzxList
+import com.dollhouse.app.ui.qzx.QzxPage
+import com.dollhouse.app.ui.qzx.QzxTokens
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import com.dollhouse.app.ui.compose.DhTokens
 import com.dollhouse.app.ui.compose.PageStack
 import com.dollhouse.app.ui.design.DhDesign
@@ -81,18 +86,25 @@ object DollRangePage {
         var r by remember(id, orient) { mutableStateOf(init[2]) }
         var b by remember(id, orient) { mutableStateOf(init[3]) }
 
-        DhKit.Page(
+        // 【画布页结构】同 DollHomePage：说明与按钮各用一个小 QzxList（不占 weight），
+        //   中间画布用 Modifier.weight(1f) 吃掉剩余高度。
+        QzxPage(
             title = "屏幕范围",
-            sub = if (land) "横屏" else "竖屏",
+            subtitle = if (land) "横屏" else "竖屏",
             onBack = { PageStack.popIfTopStartsWith(act, PREFIX) },
-            scrollable = false
+            backIconRes = Icons.IC_ARROW_LEFT,
         ) {
-            DhForm.Note("拖动四条边，框内就是人偶可活动的范围。横屏与竖屏各存一套，转屏自动切换。")
+            Column(modifier = Modifier.fillMaxSize()) {
+            QzxList {
+                section("hint", flat = true) {
+                    note("拖动四条边，框内就是人偶可活动的范围。横屏与竖屏各存一套，转屏自动切换。")
+                }
+            }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(DhKit.R_ROW.dp))
+                    .clip(RoundedCornerShape(QzxTokens.Radius.card))
                     .background(c.soft)
             ) {
                 val density = LocalDensity.current
@@ -108,7 +120,7 @@ object DollRangePage {
                             width = with(density) { ((r - l) * wPx).toDp() },
                             height = with(density) { ((b - t) * hPx).toDp() }
                         )
-                        .border(DhDesign.Size.hairline, c.acc, RoundedCornerShape(DhKit.R_ROW.dp))
+                        .border(DhDesign.Size.hairline, c.acc, RoundedCornerShape(QzxTokens.Radius.card))
                 )
 
                 // 上边手柄：拖动改 top（不能越过 bottom - 0.1）。
@@ -153,28 +165,29 @@ object DollRangePage {
                 "当前：" + pct(l) + "% , " + pct(t) + "%  →  " + pct(r) + "% , " + pct(b) + "%"
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = DhDesign.Space.md.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 取消 = 直接退出，不写任何键（与悬浮窗同一语义）。
-                DhKit.CircleButton(Icons.IC_CLOSE, c.sub, "取消，不保存") { PageStack.popIfTopStartsWith(act, PREFIX) }
-                Spacer(Modifier.width(20.dp))
-                // 重置：只把**本地草稿**拨回整屏（0,0,1,1），**不落盘** ——
-                //   【r13 修 bug】原来这里立刻 setBounds，用户点取消时框已经被改掉了。
-                DhKit.CircleButton(Icons.IC_ROTATE_CCW, c.sub, "重置为整屏") {
-                    l = 0f
-                    t = 0f
-                    r = 1f
-                    b = 1f
+            QzxList {
+                section("actions", flat = true) {
+                    buttons(
+                        // 取消 = 直接退出，不写任何键（与悬浮窗同一语义）。
+                        QzxButtonSpec("取消", QzxButtonStyle.Secondary) {
+                            PageStack.popIfTopStartsWith(act, PREFIX)
+                        },
+                        // 重置：只把**本地草稿**拨回整屏（0,0,1,1），**不落盘** ——
+                        //   【r13 修 bug】原来这里立刻 setBounds，用户点取消时框已经被改掉了。
+                        QzxButtonSpec("重置", QzxButtonStyle.Secondary) {
+                            l = 0f
+                            t = 0f
+                            r = 1f
+                            b = 1f
+                        },
+                        // 确认 = 把草稿写盘后退出。
+                        QzxButtonSpec("确认", QzxButtonStyle.Primary) {
+                            DollProfile.setBounds(act, id, orient, l, t, r, b)
+                            PageStack.popIfTopStartsWith(act, PREFIX)
+                        },
+                    )
                 }
-                Spacer(Modifier.width(20.dp))
-                // 确认 = 把草稿写盘后退出。
-                DhKit.CircleButton(Icons.IC_CHECK, c.acc, "确认范围") {
-                    DollProfile.setBounds(act, id, orient, l, t, r, b)
-                    PageStack.popIfTopStartsWith(act, PREFIX)
-                }
+            }
             }
         }
     }
