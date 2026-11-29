@@ -38,8 +38,10 @@ import com.dollhouse.app.MainActivity
 import com.dollhouse.app.data.DollProfile
 import com.dollhouse.app.data.DollStore
 import com.dollhouse.app.ui.compose.ComposeHost
-import com.dollhouse.app.ui.compose.DhForm
-import com.dollhouse.app.ui.compose.DhKit
+import com.dollhouse.app.ui.qzx.QzxButtonSpec
+import com.dollhouse.app.ui.qzx.QzxButtonStyle
+import com.dollhouse.app.ui.qzx.QzxList
+import com.dollhouse.app.ui.qzx.QzxPage
 import com.dollhouse.app.ui.compose.DhTokens
 import com.dollhouse.app.ui.compose.PageStack
 import com.dollhouse.app.ui.design.DhDesign
@@ -93,13 +95,21 @@ object DollHomePage {
         var rx by remember(id) { mutableStateOf(init?.get(0) ?: 0.5f) }
         var ry by remember(id) { mutableStateOf(init?.get(1) ?: 0.8f) }
 
-        DhKit.Page(
+        // 【画布页的结构】说明与按钮各用一个小 QzxList（不占 weight），
+        //   中间画布用 Modifier.weight(1f) 吃掉剩余高度 —— 这是 QzxList 与画布共存的方式。
+        QzxPage(
             title = "初始位置",
-            sub = if (doll == null) null else doll.name,
+            subtitle = if (doll == null) null else doll.name,
             onBack = { PageStack.popIfTopStartsWith(act, PREFIX) },
-            scrollable = false
+            backIconRes = Icons.IC_ARROW_LEFT,
+            // 默认 Auto（= 不包裹滚动容器）：本页内容自己管高度，画布要 weight(1f)。
         ) {
-            DhForm.Note("拖动中心点选位置（人偶会跟着走）；点「确认」才保存，点「取消」不记录。")
+            Column(modifier = Modifier.fillMaxSize()) {
+            QzxList {
+                section("hint", flat = true) {
+                    note("拖动中心点选位置（人偶会跟着走）；点「确认」才保存，点「取消」不记录。")
+                }
+            }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -171,17 +181,19 @@ object DollHomePage {
             // 按钮行：取消 / 确认。
             // 【r13 保存语义】rx / ry 只是本地草稿，点「确认」才写盘；
             //   「取消」与系统返回键都直接退出、不写任何键。
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = DhDesign.Space.md.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DhKit.CircleButton(Icons.IC_CLOSE, c.sub, "取消，不保存位置") { PageStack.popIfTopStartsWith(act, PREFIX) }
-                Spacer(Modifier.width(28.dp))
-                DhKit.CircleButton(Icons.IC_CHECK, c.acc, "确认人偶位置") {
-                    DollProfile.setHomePivot(act, id, rx, ry)
-                    PageStack.popIfTopStartsWith(act, PREFIX)
+            QzxList {
+                section("actions", flat = true) {
+                    buttons(
+                        QzxButtonSpec("取消", QzxButtonStyle.Secondary) {
+                            PageStack.popIfTopStartsWith(act, PREFIX)
+                        },
+                        QzxButtonSpec("确认", QzxButtonStyle.Primary) {
+                            DollProfile.setHomePivot(act, id, rx, ry)
+                            PageStack.popIfTopStartsWith(act, PREFIX)
+                        },
+                    )
                 }
+            }
             }
         }
     }
