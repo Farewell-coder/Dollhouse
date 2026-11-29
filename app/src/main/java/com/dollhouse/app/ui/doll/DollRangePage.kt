@@ -37,6 +37,7 @@ import com.dollhouse.app.ui.qzx.QzxButtonStyle
 import com.dollhouse.app.ui.qzx.QzxList
 import com.dollhouse.app.ui.qzx.QzxPage
 import com.dollhouse.app.ui.qzx.QzxTokens
+import com.dollhouse.app.ui.qzx.buttons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import com.dollhouse.app.ui.compose.DhTokens
@@ -161,12 +162,11 @@ object DollRangePage {
                 )
             }
 
-            DhForm.Note(
-                "当前：" + pct(l) + "% , " + pct(t) + "%  →  " + pct(r) + "% , " + pct(b) + "%"
-            )
-
             QzxList {
                 section("actions", flat = true) {
+                    note(
+                        "当前：" + pct(l) + "% , " + pct(t) + "%  →  " + pct(r) + "% , " + pct(b) + "%"
+                    )
                     buttons(
                         // 取消 = 直接退出，不写任何键（与悬浮窗同一语义）。
                         QzxButtonSpec("取消", QzxButtonStyle.Secondary) {
