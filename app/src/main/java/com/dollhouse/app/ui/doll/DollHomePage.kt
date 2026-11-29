@@ -43,6 +43,11 @@ import com.dollhouse.app.ui.qzx.QzxButtonSpec
 import com.dollhouse.app.ui.qzx.QzxButtonStyle
 import com.dollhouse.app.ui.qzx.QzxList
 import com.dollhouse.app.ui.qzx.QzxPage
+import com.dollhouse.app.ui.qzx.QzxTokens
+import com.dollhouse.app.ui.qzx.buttons
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.size
 import com.dollhouse.app.ui.compose.DhTokens
 import com.dollhouse.app.ui.compose.PageStack
 import com.dollhouse.app.ui.design.DhDesign
@@ -115,7 +120,7 @@ object DollHomePage {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(DhKit.R_ROW.dp))
+                    .clip(RoundedCornerShape(QzxTokens.Radius.card))
                     .background(c.soft)
             ) {
                 val density = LocalDensity.current
@@ -172,18 +177,22 @@ object DollHomePage {
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    DhKit.Icon(Icons.IC_CROSSHAIR, Design.SZ_XS, c.onAcc)
+                    Icon(
+                        painter = painterResource(Icons.IC_CROSSHAIR),
+                        contentDescription = null,
+                        tint = c.onAcc,
+                        modifier = Modifier.size(QzxTokens.Space.md)
+                    )
                 }
             }
-
-            // 坐标回显：拖动时给个数字反馈，用户能判断「到底拖到哪了」。
-            DhForm.Note("当前：人偶中心位于屏幕 " + pct(rx) + "% × " + pct(ry) + "%")
 
             // 按钮行：取消 / 确认。
             // 【r13 保存语义】rx / ry 只是本地草稿，点「确认」才写盘；
             //   「取消」与系统返回键都直接退出、不写任何键。
             QzxList {
                 section("actions", flat = true) {
+                    // 坐标回显：拖动时给个数字反馈，用户能判断「到底拖到哪了」。
+                    note("当前：人偶中心位于屏幕 " + pct(rx) + "% × " + pct(ry) + "%")
                     buttons(
                         QzxButtonSpec("取消", QzxButtonStyle.Secondary) {
                             PageStack.popIfTopStartsWith(act, PREFIX)
